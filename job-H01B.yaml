@@ -1,0 +1,24 @@
+name: neon-eddy-covariance-H01B
+plugins:
+- name: neon-eddy-covariance
+  pluginSpec:
+    image: registry.sagecontinuum.org/iperezx/neon-eddy-covariance:0.1.0
+    args:
+    - --once
+    - --kafka
+    - neon-kafka-mirror.default.svc.cluster.local:9094
+    - --registry-url
+    - https://schemaregistry.cper.eng.neoninternal.org
+    - --registry-ip
+    - 10.110.51.11
+    - --site
+    - CPER
+    - --displacement 
+    - "0.4"
+nodeTags: []
+nodes:
+  H01B: null
+scienceRules:
+- 'schedule(neon-eddy-covariance): cronjob("neon-eddy-covariance", "*/30 * * * *")'
+successCriteria:
+- WallClock(1d)

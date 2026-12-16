@@ -1,0 +1,5 @@
+# for additional pywaggle install options, see: https://github.com/waggle-sensor/pywaggle#installation-guides
+pywaggle==0.56.0
+# The flux computation, with its Kafka mirror client (neon_sage_edge 0.1.0). Pinned to a
+# release so results don't change under you; move the tag forward to pick up changes.
+eddy4py[kafka] @ https://github.com/sagecontinuum/eddy4py/archive/refs/tags/v0.1.0.tar.gz

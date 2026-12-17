@@ -102,15 +102,20 @@ A run reads about 40 minutes of three 20 Hz topics.
 docker build -t neon-eddy-covariance .
 mkdir test-run
 docker run -e PYWAGGLE_LOG_DIR=/tmp/test-run -v ./test-run:/tmp/test-run --rm --network host \
-  neon-eddy-covariance --once --registry-ip 10.110.51.11 --displacement 0.4
+  neon-eddy-covariance --once --site CPER --registry-ip 10.110.51.11 --displacement 0.4
 ```
 
 **On a Sage node (with pluginctl):**
 
 ```bash
 pluginctl build .
-pluginctl run -n neon-eddy-covariance 10.31.81.1:5000/local/neon-eddy-covariance:latest -- \
-  --once --registry-ip 10.110.51.11 --displacement 0.4
+pluginctl run -n neon-eddy-covariance-test 192.168.70.129:5000/local/neon-eddy-covariance:latest -- \
+  --once --site CPER --kafka neon-kafka-mirror.default.svc.cluster.local:9094 --registry-ip 10.110.51.11 \
+  --displacement 0.4
+
+pluginctl run -n neon-eddy-covariance-test registry.sagecontinuum.org/iperezx/neon-eddy-covariance:0.1.1 -- \
+  --once --site CPER --kafka neon-kafka-mirror.default.svc.cluster.local:9094 --registry-ip 10.110.51.11 \
+  --displacement 0.4
 ```
 
 **On a schedule:** `job-H01B.yaml` runs it on H01B every 30 minutes, reading the mirror through its in-cluster service.
@@ -126,7 +131,7 @@ PYWAGGLE_LOG_DIR=test-run .venv/bin/python main.py --once \
   --displacement 0.4
 ```
 
-When Kafka, the schema registry or NEON's locations API can't be reached, the plugin logs why and exits with status 1, so that Sage reports the run as failed. It also exits with status 1 when a window had no sonic readings, or when processing it failed.
+When Kafka, the schema registry or NEON's locations API can't be reached, the plugin logs why and exits with status 1, so that Sage reports the run as failed. It also exits with status 1 when a window had no sonic readings, when processing it failed, or when the node's message broker didn't take its values within 30 s.
 
 ## Files
 

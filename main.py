@@ -27,6 +27,8 @@ log = logging.getLogger("neon-eddy-covariance")
 # The schema registry check gives up after 10 s, with one retry, rather than the client's
 # defaults of no timeout and 3 retries.
 REGISTRY_LIMITS = {"timeout": 10, "max.retries": 1}
+# How long to wait for pywaggle to pass a window's values to the node's message broker.
+SEND_TIMEOUT_S = 30
 
 
 class CannotRun(RuntimeError):
@@ -37,6 +39,10 @@ class CannotRun(RuntimeError):
 
 class NothingToPublish(Exception):
     """The window had no sonic readings, e.g. because none reached Kafka."""
+
+
+class NotSent(Exception):
+    """The node's message broker didn't take the window's values in time."""
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
@@ -168,6 +174,27 @@ def publish(plugin: Plugin, row: pd.Series, start: pd.Timestamp, end: pd.Timesta
         log.warning("No value this window for %s.", ", ".join(missing))
 
 
+def send(row: pd.Series, start: pd.Timestamp, end: pd.Timestamp, args: argparse.Namespace) -> None:
+    """Publish the window's values over a connection to the node's message broker opened just for
+    them, and don't close it before pywaggle has passed them all on.
+
+    pywaggle sends from a background thread. Its connection goes stale while idle (the broker drops
+    it after missed heartbeats, which pywaggle only answers while sending), and a value whose send
+    fails is retried on a new connection only until the plugin starts closing. After that it is lost
+    without an error. Opening the connection late keeps it fresh; waiting for the queue to empty
+    lets pywaggle reconnect if it must."""
+    with Plugin() as plugin:
+        publish(plugin, row, start, end, args)
+        if os.getenv("PYWAGGLE_LOG_DIR") is not None:
+            return  # testing: the values went to a local file, and there is no broker to wait for
+        deadline = time.monotonic() + SEND_TIMEOUT_S
+        while not plugin.send.empty() and time.monotonic() < deadline:  # pywaggle 0.56's outgoing queue
+            time.sleep(0.1)
+        unsent = plugin.send.qsize()
+    if unsent:
+        raise NotSent(f"{unsent} values weren't taken by the node's message broker within {SEND_TIMEOUT_S} s")
+
+
 def sleep_until(moment: pd.Timestamp) -> None:
     wait = (moment - pd.Timestamp.now(tz="UTC")).total_seconds()
     if wait > 0:
@@ -178,7 +205,7 @@ def run(args: argparse.Namespace) -> int:
     """Process the latest period, then each one after it, or only the one with --once. Returns the
     exit status; raises CannotRun if Kafka, the registry or the site's metadata can't be had."""
     period, settle = pd.Timedelta(minutes=args.window_minutes), pd.Timedelta(minutes=args.settle_minutes)
-    with connect(args) as mirror, Plugin() as plugin:
+    with connect(args) as mirror:
         config = run_config(args)
         start, end = latest_window(pd.Timestamp.now(tz="UTC"), args.window_minutes)
         while True:
@@ -187,11 +214,14 @@ def run(args: argparse.Namespace) -> int:
                 sleep_until(end + settle)
             status = 0
             try:
-                publish(plugin, compute(mirror, config, start, end, args), start, end, args)
+                send(compute(mirror, config, start, end, args), start, end, args)
             except CannotRun:
                 raise
             except NothingToPublish as error:  # without --once, the next window may have data again
                 log.error("Nothing to publish for %s to %s: %s.", start, end, error)
+                status = 1
+            except NotSent as error:
+                log.error("Values for %s to %s were lost: %s.", start, end, error)
                 status = 1
             except Exception:  # any other bad window, e.g. unexpected data, must not end the plugin
                 log.exception("Couldn't process %s to %s.", start, end)

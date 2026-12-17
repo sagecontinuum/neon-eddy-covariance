@@ -1,5 +1,5 @@
 name: "neon-eddy-covariance"
-version: "0.1.0"
+version: "0.1.1"
 description: "Computes 30-minute eddy-covariance fluxes of momentum, heat, water vapor and CO2 at a NEON tower with eddy4py, from data read from the sage-kafka mirror."
 keywords: "neon, kafka, eddy covariance, flux, csat3b, li-7200, co2, latent heat, sensible heat, eddy4r, eddy4py"
 namespace: "iperezx"

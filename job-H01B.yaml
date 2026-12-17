@@ -2,7 +2,7 @@ name: neon-eddy-covariance-H01B
 plugins:
 - name: neon-eddy-covariance
   pluginSpec:
-    image: registry.sagecontinuum.org/iperezx/neon-eddy-covariance:0.1.0
+    image: registry.sagecontinuum.org/iperezx/neon-eddy-covariance:0.1.1
     args:
     - --once
     - --kafka
